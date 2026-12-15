@@ -35,3 +35,7 @@
 
 /icons/*
   Cache-Control: public, max-age=86400
+
+/.well-known/assetlinks.json
+  Content-Type: application/json
+  Cache-Control: public, max-age=300

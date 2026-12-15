@@ -1,3 +1,4 @@
+import { documentResponse } from "../core/document.ts";
 import type { Hono } from "hono";
 import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { db, documents, maintenanceRequests, meterReadings, profiles, tenants } from "../db/index.ts";
@@ -110,7 +111,7 @@ export function registerDocumentRoutes(api: Hono<Env>) {
       },
       todayIST(),
     );
-    return c.json(model, 200, { "cache-control": "private, no-store" });
+    return documentResponse(c, model);
   });
 
   api.get("/qr", roles("owner"), async (c) => {

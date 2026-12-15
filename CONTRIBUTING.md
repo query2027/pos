@@ -1,45 +1,103 @@
-# Contributing
+# Contributing to pOS
 
-Setup, running and deployment are covered in the README. This file describes how the code is laid out and the conventions it follows.
+## Development workflow
 
-## Layout
+1. Create a branch from `main`.
+2. Keep changes focused and preserve behavior outside the requested scope.
+3. Add or update tests for behavior changes.
+4. Run formatting, type checking, tests, and the production build.
+5. Open a pull request with the change, validation, and deployment impact.
 
-| Path | What lives there |
+## Repository layout
+
+| Path | Responsibility |
 | --- | --- |
-| `src/` | React 19 + Vite front end. `src/App.tsx` has the routes for each role (owner, tenant, staff, public, signed out); screens are lazy-loaded from `src/screens/<role>/`. |
-| `src/components/kit.tsx` | Shared UI primitives: `Page`, `Section`, `Row`, `Toggle`, `Segmented`, `Sheet`, `Field` and friends. Screens are built from these. |
-| `server/api.ts` | The Hono API. Route groups are in `server/routes/`, business logic in `server/domain/`. |
-| `server/handler.ts` | Request handler shared by the Cloudflare Pages Function (`functions/[[path]].ts`) and the Node runtime. |
-| `server/node/` | Node runtime: `index.ts` (entry), `static.ts` (asset serving), `localBackend.ts` and `localAuth.ts` (PGlite demo mode). |
-| `server/db/` | Drizzle schema and connection handling. Migrations are in `drizzle/`. |
-| `shared/` | Code used by both client and server: formatting (`format.ts`), validation, PDF rendering. |
-| `cron/` | Cloudflare Cron Worker that triggers the daily cycle. |
-| `tests/` | `node --test` suites: `tests/unit` for pure logic, `tests/api` for the API against PGlite. |
+| `src/` | React UI, routing, state, PWA integration, and role screens |
+| `src/components/` | Shared UI primitives and reusable components |
+| `src/lib/` | Browser-side services, formatting, sync, and validation |
+| `server/api.ts` | Hono application and route registration |
+| `server/routes/` | HTTP request handling and response shaping |
+| `server/domain/` | Business rules and database operations |
+| `server/core/` | Cross-cutting authentication, environment, and HTTP helpers |
+| `server/db/` | Drizzle schema and database connection management |
+| `server/node/` | Node.js server and local demo backend |
+| `shared/` | Types and logic shared by client and server |
+| `cron/` | Scheduled Cloudflare Worker |
+| `drizzle/` | Versioned database migrations |
+| `android/` | Native and Trusted Web Activity applications |
+| `tests/unit/` | Fast tests for pure logic |
+| `tests/api/` | Database-backed API integration tests |
 
-`shared/format.ts` is the one place for `rupees`, `ordinal`, `daysBetween`, `firstName` and the month names. Import from there rather than adding local versions.
+## Code conventions
+
+- Use TypeScript strictness and explicit types at public boundaries.
+- Keep HTTP concerns in routes and business rules in domain modules.
+- Reuse `shared/` code when browser and server need identical behavior.
+- Keep authorization checks in server code; UI visibility is not security.
+- Prefer existing helpers and component primitives before introducing new ones.
+- Keep database changes in Drizzle migrations and update the schema together.
+- Do not add secrets, generated output, local databases, or build artifacts.
+- Keep user-facing strings accessible and localized where the existing screen
+  already supports localization.
 
 ## Styling
 
-`src/styles/global.css` imports the global layers in this order: base, components, interactions, wide, physics, ios. `ios.css` is split into four numbered sections that follow the same cascade: foundation, typography, glass, consistency.
+Global styles load in this order:
 
-Screen stylesheets (`owner.css`, `ops.css`, `tenant.css`, `auth.css`, `public.css`, `upi.css`) are imported by their screens, so they load lazily and end up after the global layers. A cross-screen rule that has to beat them is prefixed with `:root`.
+1. base
+2. components
+3. interactions
+4. wide
+5. physics
+6. iOS
 
-Section 4 of `ios.css` handles switch rows, disabled switches, caption headers, wallet hero tiles and button rows. Cross-screen fixes go there; anything specific to one screen goes in that screen's stylesheet.
+Screen-specific stylesheets are loaded by their screens and therefore come
+after the global layers. Add a cross-screen fix to the appropriate global
+section rather than using broad overrides. Keep one-screen fixes in that
+screen's stylesheet.
 
-Section headers:
+## Database changes
 
-- Tab roots and summary feeds (Home, Rent, Tenants, Requests, More, History, Reports, Receipts, Meters, Expenses, Properties, Collection round) use the default bold `Section` header.
-- Detail, form and settings screens pass `grouped` to `<Page>` for 13pt grouped headers. Sheets always use the grouped style.
-- In-section captions (`.sub-head`, `.ops-label`) use the same 13pt style.
+Update `server/db/schema.ts`, generate a migration, and verify it against a
+temporary database:
 
-## Before opening a pull request
+```sh
+npm run db:generate
+npm run db:migrate
+```
+
+Use `DATABASE_URL_UNPOOLED` for migrations. Never apply an unreviewed migration
+to production.
+
+## Validation
+
+Run the full local gate before submitting:
 
 ```sh
 npm run format
+npm run format:check
 npm run typecheck
 npm test
+npm run build
 ```
 
-CI runs the same checks plus `npm audit` and a production build. Dependabot opens weekly dependency updates.
+For Android changes:
 
-Hosting is Cloudflare Pages (`wrangler.jsonc`, `.github/workflows/ci.yml`) with a plain Node runtime as the alternative. Keep both working.
+```sh
+cd android
+./gradlew :app:assembleDebug :app:lintDebug \
+  :web:assembleDebug --no-daemon
+```
+
+CI also runs a production dependency audit. Resolve high-severity production
+dependency findings before merging.
+
+## Pull requests
+
+Describe:
+
+- the user-visible behavior or operational change;
+- the affected components and database schema;
+- how the change was validated;
+- migration, credential, or deployment steps;
+- any known limitations or follow-up work.
