@@ -1,4 +1,3 @@
-import { documentResponse } from "../core/document.ts";
 import type { Context, Hono } from "hono";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { env } from "../core/env.ts";
@@ -34,6 +33,8 @@ import { rateLimit } from "../core/rateLimit.ts";
 import { isClientKeyConflict, KEY_TAKEN, offlineKey } from "../core/idempotency.ts";
 import { meterUsage } from "../domain/billing.ts";
 import { ownerIds, reminderQueue, runDailyCycle, runDailyForOwner } from "../domain/daily.ts";
+
+const doc = (c: Context, data: unknown) => c.json(data, 200, { "cache-control": "private, no-store" });
 
 async function tenantOwnsPayment(a: Actor, paymentId: number) {
   const ctx = await paymentContext(a.ownerId, paymentId);
@@ -76,7 +77,7 @@ export function registerToolRoutes(api: Hono<Env>) {
     if (a.role === "tenant" && !(await tenantOwnsPayment(a, id))) return c.json({ error: "Receipt not found." }, 404);
     const data = await receiptData(a.ownerId, id, new URL(c.req.url).origin);
     if (!data) return c.json({ error: "No receipt has been issued for this payment yet." }, 404);
-    return documentResponse(c, data);
+    return doc(c, data);
   });
 
   api.get("/agreements", roles("owner"), async (c) => {
@@ -139,7 +140,7 @@ export function registerToolRoutes(api: Hono<Env>) {
     }
     const data = await agreementData(a.ownerId, id);
     if (!data) return c.json({ error: "Agreement not found." }, 404);
-    return documentResponse(c, data);
+    return doc(c, data);
   });
 
   api.get("/tenant/documents", roles("tenant"), async (c) => {
@@ -587,7 +588,7 @@ export function registerToolRoutes(api: Hono<Env>) {
       scope,
       report: r,
     };
-    return documentResponse(c, model);
+    return doc(c, model);
   });
 
   api.get("/automations", roles("owner"), async (c) => {

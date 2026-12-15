@@ -142,17 +142,6 @@ export default function Legal({ kind }: { kind: LegalKind }) {
               ))}
             </section>
           ))}
-          {privacy && CONTACT && (
-            <section id="delete-account">
-              <h2>{t("Request account deletion")}</h2>
-              <p>
-                {t(
-                  "Contact the operator from the email address on your pOS account. The operator will verify the request and explain what happens to shared rental and payment records.",
-                )}
-              </p>
-              <a href={`mailto:${CONTACT}?subject=${encodeURIComponent("pOS account deletion request")}`}>{t("Email an account deletion request")}</a>
-            </section>
-          )}
           <section>
             <h2>{t("Contact")}</h2>
             <p>
