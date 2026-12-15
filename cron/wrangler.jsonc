@@ -5,5 +5,5 @@
   "compatibility_date": "2026-12-01",
   "triggers": { "crons": ["30 0 * * *"] },
   "observability": { "enabled": true },
-  "vars": { "APP_URL": "https://pos.pages.dev" },
+  "vars": { "APP_URL": "https://pos-live.pages.dev" },
 }
