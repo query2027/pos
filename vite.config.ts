@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
-import { androidLinkStatements } from "./shared/androidLinks.ts";
 
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 
@@ -27,15 +26,6 @@ const absoluteShareImage = (): Plugin => ({
   },
 });
 
-const androidLinks = (): Plugin => ({
-  name: "pos-android-links",
-  apply: "build",
-  generateBundle() {
-    const statements = androidLinkStatements(process.env.POS_ANDROID_APPLICATION_ID, process.env.POS_ANDROID_CERT_SHA256);
-    if (statements) this.emitFile({ type: "asset", fileName: ".well-known/assetlinks.json", source: `${JSON.stringify(statements)}\n` });
-  },
-});
-
 const icon = (src: string, sizes: string, purpose: string, type = "image/png") => ({ src, sizes, type, purpose });
 const shortcut = (name: string, short_name: string, url: string) => ({
   name,
@@ -49,7 +39,6 @@ export default defineConfig({
   plugins: [
     react(),
     absoluteShareImage(),
-    androidLinks(),
     VitePWA({
       registerType: "prompt",
       injectRegister: false,
@@ -97,7 +86,7 @@ export default defineConfig({
           },
         ],
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api\//, /^\/share-target/, /^\/\.well-known\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/share-target/],
         cleanupOutdatedCaches: true,
         clientsClaim: false,
         skipWaiting: false,
