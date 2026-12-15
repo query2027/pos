@@ -1,3 +1,4 @@
+import { documentResponse } from "../core/document.ts";
 import type { Context, Hono } from "hono";
 import { and, eq } from "drizzle-orm";
 import { db, settlementDeductions, settlements, tenancies } from "../db/index.ts";
@@ -432,6 +433,6 @@ export function registerLeaseRoutes(api: Hono<Env>) {
       ownerPhone: owner?.phone ?? "",
       ownerPan: owner?.pan ?? "",
     };
-    return c.json(model, 200, { "cache-control": "private, no-store" });
+    return documentResponse(c, model);
   });
 }

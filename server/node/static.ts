@@ -58,6 +58,7 @@ const TYPES: Record<string, string> = {
 };
 
 const HIDDEN = new Set(["_headers", "_redirects"]);
+const ANDROID_LINKS = "/.well-known/assetlinks.json";
 
 type Found = { path: string; size: number; mtimeMs: number };
 
@@ -65,7 +66,7 @@ async function fileAt(root: string, relative: string): Promise<Found | null> {
   const path = resolve(root, `.${relative}`);
   if (path !== root && !path.startsWith(root + sep)) return null;
   const name = path.slice(root.length + 1);
-  if (name.split(sep).some((part) => part.startsWith(".")) || HIDDEN.has(name)) return null;
+  if ((relative !== ANDROID_LINKS && name.split(sep).some((part) => part.startsWith("."))) || HIDDEN.has(name)) return null;
   try {
     const s = await stat(path);
     return s.isFile() ? { path, size: s.size, mtimeMs: s.mtimeMs } : null;
@@ -97,6 +98,7 @@ export function createAssets(directory: string) {
     if (!file && !pathname.endsWith("/")) file = await fileAt(root, `${pathname}/index.html`);
     let fallback = false;
     if (!file) {
+      if (pathname === ANDROID_LINKS) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
       const navigation =
         request.headers.get("sec-fetch-mode") === "navigate" || (request.headers.get("accept") ?? "").includes("text/html") || !extname(pathname);
       if (!navigation) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
