@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { haptic, motionReduced } from "./perf";
-import { setNavIntent } from "./motion";
+import { setNavIntent, velocityTracker } from "./motion";
+import { springTiming, springTo } from "./spring";
 
 export interface GesturePrefs {
   edgeBack: boolean;
@@ -58,7 +59,7 @@ export function useGestures(): GesturePrefs {
 
 const BLOCKERS = ".sheet-root, .qs-root, .tour-root, .lightbox, .row-menu-root";
 const NO_TAB_SWIPE =
-  "input, textarea, select, [contenteditable='true'], .tabbar, .fab, .bulk-bar, .composer, .seg, .chips, [data-swipe-row], .qr, canvas, video, [data-no-swipe]";
+  "input, textarea, select, [contenteditable='true'], .tabbar, .fab, .bulk-bar, .composer, .seg, .chips, [data-swipe-row], .qr, canvas, video, [data-no-swipe], [data-swipe-dismiss]";
 
 export const isTouchDevice = () => typeof window !== "undefined" && ("ontouchstart" in window || navigator.maxTouchPoints > 0);
 
@@ -107,12 +108,21 @@ const EDGE = 26;
 
 const backButton = () => document.querySelector<HTMLButtonElement>(".page [data-back]");
 
+/**
+ * True when a touch at `x` belongs to the edge swipe-back gesture, so row and card swipes can leave it
+ * alone instead of moving together with the page.
+ */
+export function inEdgeZone(x: number): boolean {
+  return x <= EDGE && prefs.edgeBack && isTouchDevice() && !browserOwnsEdgeSwipe() && !!backButton() && !document.querySelector(BLOCKERS);
+}
+
 export function useEdgeSwipeBack() {
   const { edgeBack } = useGestures();
   useEffect(() => {
     if (!edgeBack || !isTouchDevice() || browserOwnsEdgeSwipe()) return;
     const root = document.documentElement;
     const edge = rafSetter("--edge", 90);
+    const vt = velocityTracker();
     let startX = 0,
       startY = 0,
       t0 = 0,
@@ -125,6 +135,7 @@ export function useEdgeSwipeBack() {
     const reset = () => {
       delete root.dataset.edge;
       root.removeAttribute("data-edge-armed");
+      root.style.removeProperty("--edge-settle");
       edge.clear();
     };
     const onStart = (e: TouchEvent) => {
@@ -138,6 +149,8 @@ export function useEdgeSwipeBack() {
       tracking = true;
       locked = false;
       armed = false;
+      vt.reset();
+      vt.track(0);
     };
     const onMove = (e: TouchEvent) => {
       if (!tracking) return;
@@ -162,6 +175,7 @@ export function useEdgeSwipeBack() {
         root.toggleAttribute("data-edge-armed", armed);
         if (armed) haptic("nav");
       }
+      vt.track(dx);
       edge.set(dx);
     };
     const onEnd = () => {
@@ -173,6 +187,11 @@ export function useEdgeSwipeBack() {
       root.dataset.edge = "settling";
       root.removeAttribute("data-edge-armed");
       const w = window.innerWidth;
+      // The page keeps the finger's speed as it settles. The snappy spring covers ~90% of the way in about
+      // 200 ms, which lines up with the back navigation below; the full curve is used (never squeezed into a
+      // shorter duration) so the start speed really matches the finger.
+      const settle = springTo(dx, go ? w : 0, vt.velocity(), "snappy");
+      root.style.setProperty("--edge-settle", springTiming(settle));
       edge.set(go ? w : 0);
       clearTimeout(timer);
       timer = setTimeout(
@@ -184,7 +203,7 @@ export function useEdgeSwipeBack() {
           }
           requestAnimationFrame(reset);
         },
-        motionReduced() ? 0 : go ? 200 : 320,
+        motionReduced() ? 0 : go ? 200 : Math.max(320, Math.min(settle.duration, 560)),
       );
     };
 
@@ -213,6 +232,8 @@ export function useTabSwipe(enabled: boolean, tabs: string[], current: number, g
     if (!enabled || !tabSwipe || current < 0 || !isTouchDevice()) return;
     const root = document.documentElement;
     const drag = rafSetter("--tab-drag", LEAN);
+    const vt = velocityTracker();
+    let shown = 0;
     let startX = 0,
       startY = 0,
       t0 = 0,
@@ -233,8 +254,11 @@ export function useTabSwipe(enabled: boolean, tabs: string[], current: number, g
       startY = e.touches[0].clientY;
       t0 = performance.now();
       dx = 0;
+      shown = 0;
       tracking = true;
       locked = false;
+      vt.reset();
+      vt.track(0);
     };
     const onMove = (e: TouchEvent) => {
       if (!tracking) return;
@@ -253,7 +277,9 @@ export function useTabSwipe(enabled: boolean, tabs: string[], current: number, g
         root.dataset.tabDrag = end ? "end" : mx < 0 ? "next" : "prev";
       }
       dx = mx;
-      drag.set(end ? lean(dx) * 0.3 : lean(dx));
+      shown = end ? lean(dx) * 0.3 : lean(dx);
+      vt.track(shown);
+      drag.set(shown);
     };
     const onEnd = () => {
       if (!tracking) return;
@@ -262,13 +288,20 @@ export function useTabSwipe(enabled: boolean, tabs: string[], current: number, g
       const v = Math.abs(dx) / Math.max(1, performance.now() - t0);
       const next = current + (dx < 0 ? 1 : -1);
       const go_ = !end && next >= 0 && next < tabs.length && (Math.abs(dx) > 96 || (v > 0.55 && Math.abs(dx) > 48));
+      // The lean springs back carrying the finger's speed (a flick snaps, a slow drag eases home).
+      const settle = springTo(shown, 0, vt.velocity(), go_ ? "snappy" : "bouncy");
+      root.style.setProperty("--tab-settle", springTiming(settle));
       root.dataset.tabDrag = "settling";
       drag.set(0);
       clearTimeout(timer);
-      timer = setTimeout(() => {
-        delete root.dataset.tabDrag;
-        drag.clear();
-      }, 300);
+      timer = setTimeout(
+        () => {
+          delete root.dataset.tabDrag;
+          root.style.removeProperty("--tab-settle");
+          drag.clear();
+        },
+        motionReduced() ? 0 : Math.max(300, settle.duration),
+      );
       if (go_) {
         haptic("nav");
         setNavIntent(dx < 0 ? "tab-next" : "tab-prev");
@@ -287,6 +320,7 @@ export function useTabSwipe(enabled: boolean, tabs: string[], current: number, g
       removeEventListener("touchcancel", onEnd);
       clearTimeout(timer);
       delete root.dataset.tabDrag;
+      root.style.removeProperty("--tab-settle");
       drag.clear();
     };
   }, [enabled, tabSwipe, key, current, go]);

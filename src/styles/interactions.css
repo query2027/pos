@@ -443,8 +443,9 @@ p,
   opacity: calc(1 - var(--tab-drag-p, 0) * 0.25);
 }
 :root[data-tab-drag="settling"] .page > :not(.navbar, .fab, .bulk-bar, .composer) {
+  /* --tab-settle is a velocity-matched spring from useTabSwipe(); the fallback is a fixed curve. */
   transition:
-    translate 0.3s var(--spring),
+    translate var(--tab-settle, 0.3s var(--spring)),
     opacity 0.3s ease;
 }
 

@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./icons";
 import { haptic } from "../lib/ui/perf";
-import { isTouchDevice, useGestures } from "../lib/ui/gestures";
+import { inEdgeZone, isTouchDevice, useGestures } from "../lib/ui/gestures";
 import { play } from "../lib/ui/sound";
 import { rubberBand, velocityTracker } from "../lib/ui/motion";
+import { springTo, springTransition } from "../lib/ui/spring";
 import { useT } from "../lib/i18n";
 
 export interface RowAction {
@@ -21,6 +22,36 @@ const ACTION_W = 78;
 const HOLD_MS = 460;
 
 let closeOpenRow: (() => void) | null = null;
+
+// The long-press menu opens while the finger is still down. Lifting it can still produce a click (when the
+// press was shorter than the system's own long-press), and that click would land on the menu that just
+// appeared, closing it or running an item. Swallow that one click: any new touch, or 350 ms after the
+// lift, ends the guard so deliberate taps always work.
+function swallowLiftClick() {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const swallow = (e: Event) => {
+    e.preventDefault();
+    e.stopPropagation();
+    done();
+  };
+  const lifted = () => {
+    clearTimeout(timer);
+    timer = setTimeout(done, 350);
+  };
+  const done = () => {
+    clearTimeout(timer);
+    window.removeEventListener("click", swallow, true);
+    window.removeEventListener("pointerdown", done, true);
+    window.removeEventListener("pointerup", lifted, true);
+    window.removeEventListener("pointercancel", lifted, true);
+  };
+  window.addEventListener("click", swallow, true);
+  window.addEventListener("pointerdown", done, true);
+  window.addEventListener("pointerup", lifted, true);
+  window.addEventListener("pointercancel", lifted, true);
+  // Safety net if no lift is ever reported.
+  timer = setTimeout(done, 4000);
+}
 
 export function Swipeable({
   children,
@@ -54,6 +85,7 @@ export function Swipeable({
     moved: false,
     held: false,
     full: false,
+    edge: false,
     timer: 0 as ReturnType<typeof setTimeout> | 0,
   });
 
@@ -63,28 +95,34 @@ export function Swipeable({
   const endW = end.length * ACTION_W;
 
   const vt = useRef(velocityTracker());
-  const setX = (x: number, animate: boolean | "out") => {
+  // `from` and `velocity` (px/ms) let a release carry the finger's speed into the settle spring.
+  const setX = (x: number, animate: boolean | "out", from?: number, velocity = 0) => {
     const el = content.current;
     if (!el) return;
     el.style.transition =
       animate === "out"
-        ? "transform 0.2s cubic-bezier(0.2, 0.75, 0.3, 1)"
+        ? springTransition("transform", springTo(from ?? 0, x, velocity, "glide"))
         : animate
-          ? x
-            ? "transform 0.46s var(--spring-bouncy, var(--spring))"
-            : "transform 0.36s var(--spring-snappy, var(--spring))"
+          ? from !== undefined
+            ? springTransition("transform", springTo(from, x, velocity, x ? "bouncy" : "snappy"))
+            : x
+              ? "transform 0.46s var(--spring-bouncy, var(--spring))"
+              : "transform 0.36s var(--spring-snappy, var(--spring))"
           : "none";
     el.style.transform = x ? `translate3d(${x}px, 0, 0)` : "";
     wrap.current?.style.setProperty("--reveal-p", Math.min(1, Math.abs(x) / 160).toFixed(3));
   };
-  const close = () => {
+  const close = (from?: number, velocity?: number) => {
     st.current.base = 0;
-    setX(0, true);
+    setX(0, true, from, velocity);
     setSide(null);
-    if (closeOpenRow === close) closeOpenRow = null;
+    if (closeOpenRow === shut) closeOpenRow = null;
   };
   const closeRef = useRef(close);
   closeRef.current = close;
+  // A stable handle for the module-level "open row": `close` is recreated on every render, so comparing it
+  // directly made a touch on the row that is already open count as "another row" and snap it shut.
+  const shut = useRef(() => closeRef.current()).current;
 
   useEffect(() => {
     if (!side) return;
@@ -103,7 +141,7 @@ export function Swipeable({
   useEffect(
     () => () => {
       clearTimeout(st.current.timer || undefined);
-      if (closeOpenRow === closeRef.current) closeOpenRow = null;
+      if (closeOpenRow === shut) closeOpenRow = null;
     },
     [],
   );
@@ -132,15 +170,21 @@ export function Swipeable({
     s.moved = false;
     s.held = false;
     s.full = false;
-    if (closeOpenRow && closeOpenRow !== closeRef.current) closeOpenRow();
+    // A drag that starts in the left edge strip is swipe-back's, not the row's (long-press still works).
+    s.edge = inEdgeZone(e.clientX);
+    if (closeOpenRow && closeOpenRow !== shut) closeOpenRow();
     if (hold) {
       clearTimeout(s.timer || undefined);
+      // Anticipation: the row eases down while the long press "charges", then lifts when the menu opens.
+      if (!side) wrap.current?.setAttribute("data-holding", "");
       s.timer = setTimeout(() => {
+        wrap.current?.removeAttribute("data-holding");
         if (s.moved || s.locked) return;
         s.held = true;
         haptic("toggleOn");
         wrap.current?.classList.add("held");
         setTimeout(() => wrap.current?.classList.remove("held"), 260);
+        swallowLiftClick();
         setMenuOpen(true);
       }, HOLD_MS);
     }
@@ -154,7 +198,8 @@ export function Swipeable({
       if (Math.abs(mx) < 9 && Math.abs(my) < 9) return;
       s.moved = true;
       clearTimeout(s.timer || undefined);
-      if (!swipe || Math.abs(mx) < Math.abs(my) * 1.3) {
+      wrap.current?.removeAttribute("data-holding");
+      if (!swipe || s.edge || Math.abs(mx) < Math.abs(my) * 1.3) {
         s.id = -1;
         return;
       }
@@ -184,6 +229,7 @@ export function Swipeable({
   const onPointerUp = (e: React.PointerEvent) => {
     const s = st.current;
     clearTimeout(s.timer || undefined);
+    wrap.current?.removeAttribute("data-holding");
     if (e.pointerId !== s.id) return;
     s.id = -1;
     if (!s.locked) return;
@@ -194,7 +240,7 @@ export function Swipeable({
     if (s.full) {
       const a = x > 0 ? start[0] : end[0];
       const w = wrap.current?.clientWidth ?? 360;
-      setX(x > 0 ? w : -w, "out");
+      setX(x > 0 ? w : -w, "out", x, v);
       setTimeout(() => run(a), 180);
       return;
     }
@@ -202,17 +248,17 @@ export function Swipeable({
     const openEnd = end.length && (-x > endW / 2 || (v < -0.5 && x < -24));
     if (x > 0 && openStart) {
       s.base = startW;
-      setX(startW, true);
+      setX(startW, true, x, v);
       setSide("start");
-      closeOpenRow = closeRef.current;
+      closeOpenRow = shut;
       play("open");
     } else if (x < 0 && openEnd) {
       s.base = -endW;
-      setX(-endW, true);
+      setX(-endW, true, x, v);
       setSide("end");
-      closeOpenRow = closeRef.current;
+      closeOpenRow = shut;
       play("open");
-    } else close();
+    } else close(x, v);
   };
 
   const onClickCapture = (e: React.MouseEvent) => {

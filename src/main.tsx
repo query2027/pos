@@ -9,6 +9,7 @@ import { loadDictionary, setDictionaryLoader } from "./lib/i18n";
 import { initSounds } from "./lib/ui/sound";
 import { initChrome } from "./lib/ui/chrome";
 import { initPointerGlow, initTouchPress } from "./lib/ui/motion";
+import { initPressPhysics } from "./lib/ui/press";
 import { startAppUpdates } from "./lib/sync/appUpdate";
 import "./styles/global.css";
 
@@ -19,6 +20,7 @@ initSounds();
 initPointerGlow();
 initChrome();
 initTouchPress();
+initPressPhysics();
 warmApi();
 
 setDictionaryLoader(() => import("./i18n/hi.json").then((m) => m.default as Record<string, string>));

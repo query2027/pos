@@ -65,10 +65,10 @@ jobs:
         run: npm run db:migrate
       - name: Create the Pages project on first deploy
         if: env.CLOUDFLARE_API_TOKEN != ''
-        run: npx wrangler pages project create pos-live --production-branch main || true
+        run: npx wrangler pages project create pos --production-branch main || true
       - name: Deploy to Cloudflare Pages
         if: env.CLOUDFLARE_API_TOKEN != ''
-        run: npx wrangler pages deploy --project-name pos-live --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
+        run: npx wrangler pages deploy --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
       - name: Deploy the daily Cron Worker
         if: env.CLOUDFLARE_API_TOKEN != ''
         run: npm run deploy:cron -- ${APP_URL:+--var APP_URL:$APP_URL}

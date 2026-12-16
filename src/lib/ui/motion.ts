@@ -52,12 +52,6 @@ export function rubberBand(d: number, limit: number, k = 0.55): number {
   return s * (1 - 1 / ((a * k) / limit + 1)) * limit;
 }
 
-export function releaseDuration(distance: number, velocity: number, min = 180, max = 420): number {
-  const v = Math.abs(velocity);
-  if (v < 0.05) return max;
-  return Math.round(Math.min(max, Math.max(min, (Math.abs(distance) / v) * 2)));
-}
-
 export function initTouchPress() {
   if (typeof document === "undefined") return;
   document.addEventListener("touchstart", () => {}, { passive: true });

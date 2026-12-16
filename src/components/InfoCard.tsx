@@ -1,8 +1,9 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useRef, type CSSProperties, type ReactNode } from "react";
 import { Icon, I, type IconName } from "./icons";
 import { Spinner } from "./kit";
 import { trNode, useLocale, useT } from "../lib/i18n";
 import { haptic } from "../lib/ui/perf";
+import { useSwipeDismiss } from "../lib/ui/swipeDismiss";
 
 export type CardArt =
   | "update"
@@ -208,6 +209,8 @@ export function InfoCard({
 }) {
   const t = useT();
   const l = useLocale();
+  const card = useRef<HTMLElement>(null);
+  useSwipeDismiss(card, onDismiss);
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const s = SCENES[art];
   const button = (a: CardAction, kind: "primary" | "secondary") => (
@@ -244,7 +247,13 @@ export function InfoCard({
   );
   const cls = `info-card ${layout} tone-${s.tone} ${onClick ? "tap" : ""} ${className}`;
   return (
-    <article className={cls} style={style} aria-label={typeof title === "string" ? t(title) : t(s.label)}>
+    <article
+      ref={card}
+      className={cls}
+      style={style}
+      aria-label={typeof title === "string" ? t(title) : t(s.label)}
+      data-swipe-dismiss={onDismiss ? "" : undefined}
+    >
       {onClick ? (
         <button type="button" className="ic-hit" onClick={onClick}>
           {body}

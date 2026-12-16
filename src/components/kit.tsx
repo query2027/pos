@@ -6,7 +6,8 @@ import { avatarGradient, initials } from "../lib/format";
 import { buildQr, snapQrSize } from "../lib/qr";
 import { haptic, motionReduced } from "../lib/ui/perf";
 import { play } from "../lib/ui/sound";
-import { arrival, releaseDuration, rubberBand, setBackIntent, setNavIntent, velocityTracker, type Enter } from "../lib/ui/motion";
+import { arrival, rubberBand, setBackIntent, setNavIntent, velocityTracker, type Enter } from "../lib/ui/motion";
+import { springTo, springTransition } from "../lib/ui/spring";
 import { tr, trNode, useLocale, useT } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { openQuickSearch } from "./QuickSearch";
@@ -524,8 +525,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const d = tdrag.current;
     if (!d) return;
     const raw = e.clientY - d.y;
-    ttrack.current.track(raw);
     d.dy = raw <= 0 ? raw : rubberBand(raw, 18);
+    // Track what is on screen (after the rubber band) so the release spring starts at the visible speed.
+    ttrack.current.track(d.dy);
     e.currentTarget.style.translate = `0 ${d.dy.toFixed(1)}px`;
   };
   const onToastUp = (e: React.PointerEvent<HTMLDivElement>, id: number, hasAction: boolean) => {
@@ -535,12 +537,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const el = e.currentTarget;
     const v = ttrack.current.velocity();
     const tapped = Math.abs(d.dy) < 4;
+    const still = motionReduced();
     if (d.dy < -18 || v < -0.35 || (tapped && !hasAction)) {
-      el.style.transition = "translate 0.24s cubic-bezier(0.2, 0.75, 0.3, 1)";
-      el.style.translate = `0 ${Math.min(d.dy, 0) - 30}px`;
+      // Thrown up: keep the flick's speed on the way out (the exit animation fades it meanwhile).
+      const to = Math.min(d.dy, 0) - 30;
+      el.style.transition = still ? "none" : springTransition("translate", springTo(d.dy, to, Math.min(0, v), "snappy"));
+      el.style.translate = `0 ${to}px`;
       hide(id);
     } else {
-      el.style.transition = "translate 0.5s var(--spring-bouncy, var(--spring))";
+      el.style.transition = still ? "none" : springTransition("translate", springTo(d.dy, 0, v, "bouncy"));
       el.style.translate = "";
       timer.current = window.setTimeout(() => hide(id), hasAction ? 4000 : 1800);
     }
@@ -730,24 +735,27 @@ export function Sheet({
       const h = el.offsetHeight;
       const projected = d.dy + Math.max(0, v) * 200;
       const dismiss = d.dy > 8 && v > -0.1 && (projected > h * 0.5 || v > 0.9 || d.dy > 160);
-      if (motionReduced()) {
-        el.style.transition = "none";
-      }
+      const still = motionReduced();
       if (dismiss) {
-        const ms = motionReduced() ? 0 : releaseDuration(h - d.dy, v, 160, 340);
+        // Velocity spring towards just below the screen. Snappy covers ~90% of the travel in about half its
+        // duration, so the sheet is off screen early; the tail plays out during the 270 ms close.
+        const s = springTo(d.dy, h * 1.05, Math.max(0, v), "snappy");
+        const ms = still ? 0 : Math.min(320, s.duration);
         root?.setAttribute("data-drag", "release");
         root?.style.setProperty("--release-ms", `${ms}ms`);
         root?.style.setProperty("--sheet-p", "1");
-        el.style.transition = `transform ${ms}ms cubic-bezier(0.2, 0.75, 0.3, 1)`;
+        el.style.transition = still ? "none" : springTransition("transform", s);
         el.style.transform = "translate3d(0, 105%, 0)";
         closingRef.current = true;
         setTimeout(() => closeRef.current(), Math.max(0, ms - 30));
       } else {
-        const ms = motionReduced() ? 0 : releaseDuration(d.dy, v, 300, 520);
+        // Springs back up carrying the finger's speed: a quick flick up snaps, a slow let-go settles softly.
+        const s = springTo(d.dy, 0, v, "bouncy");
+        const ms = still ? 0 : s.duration;
         root?.setAttribute("data-drag", "release");
-        root?.style.setProperty("--release-ms", `${ms}ms`);
+        root?.style.setProperty("--release-ms", `${Math.min(ms, 420)}ms`);
         root?.style.setProperty("--sheet-p", "0");
-        el.style.transition = `transform ${ms}ms var(--spring-bouncy, var(--spring))`;
+        el.style.transition = still ? "none" : springTransition("transform", s);
         el.style.transform = "";
         setTimeout(() => {
           if (drag.current || closingRef.current) return;

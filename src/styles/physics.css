@@ -163,7 +163,8 @@ a.row:active,
   translate: var(--edge, 0px) 0;
 }
 :root[data-edge="settling"] .page > * {
-  transition: translate 0.34s var(--spring-snappy);
+  /* --edge-settle is the velocity-matched spring from useEdgeSwipeBack(). */
+  transition: translate var(--edge-settle, 0.34s var(--spring-snappy));
 }
 :root[data-edge] .page::before {
   content: "";
@@ -178,7 +179,7 @@ a.row:active,
   box-shadow: -14px 0 36px rgba(0, 0, 0, calc(0.2 - var(--edge-p, 0) * 0.08));
 }
 :root[data-edge="settling"] .page::before {
-  transition: translate 0.34s var(--spring-snappy);
+  transition: translate var(--edge-settle, 0.34s var(--spring-snappy));
 }
 :root[data-perf="lite"][data-edge] .page::before {
   box-shadow: none;
@@ -567,5 +568,177 @@ a.row:active,
   }
   .circle-btn:active {
     transform: scale(0.94);
+  }
+}
+
+/* ───────────── Press physics (src/lib/ui/press.ts) ─────────────
+   The JS only sets attributes and custom properties, and never runs with reduced motion or the lite
+   profile; the :root guards below keep the CSS consistent if a profile changes mid-press. */
+
+/* Cards and tiles tilt towards the finger (--px/--py are 0…1 across the element, --tilt is the
+   amplitude) and sink slightly, then spring back with a small overshoot on release. */
+:root:not([data-perf="lite"]):not([data-motion="reduce"])
+  :is(a.card, button.card, .tile, .action, .quick button, .hub-tile, .stat.tap, .insight-card, .choice, .ai-scan-card, .info-card.tap)[data-press] {
+  transform: perspective(900px) rotateX(calc((0.5 - var(--py, 0.5)) * 2 * var(--tilt, 0deg))) rotateY(calc((var(--px, 0.5) - 0.5) * 2 * var(--tilt, 0deg)))
+    scale(0.975);
+  transition-property: transform, box-shadow, background-color;
+  transition-duration: 0.14s;
+  transition-timing-function: var(--press-in);
+}
+:root:not([data-perf="lite"]):not([data-motion="reduce"])
+  :is(a.card, button.card, .tile, .action, .quick button, .hub-tile, .stat.tap, .insight-card, .choice, .ai-scan-card, .info-card.tap)[data-release] {
+  transition-property: transform, box-shadow, background-color;
+  transition-duration: 0.6s, 0.3s, 0.2s;
+  transition-timing-function: var(--spring-bouncy), ease, ease;
+}
+
+/* Touch light: a soft bloom from the press point, tinted with the control's own text colour so it shows
+   on filled and plain buttons alike. The host span clips it to the control's shape. */
+.touch-light-host {
+  position: relative;
+}
+.touch-light {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity 0.45s ease-out;
+}
+.touch-light > i {
+  position: absolute;
+  left: var(--lx, 50%);
+  top: var(--ly, 50%);
+  width: var(--ls, 60px);
+  height: var(--ls, 60px);
+  margin: calc(var(--ls, 60px) / -2) 0 0 calc(var(--ls, 60px) / -2);
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, currentColor 24%, transparent),
+    color-mix(in srgb, currentColor 9%, transparent) 62%,
+    transparent
+  );
+  animation: touch-light-in 0.42s var(--ease-out-quick) both;
+}
+.touch-light.off {
+  opacity: 0;
+}
+@keyframes touch-light-in {
+  from {
+    opacity: 0;
+    transform: scale(0.25);
+  }
+}
+:root[data-perf="lite"] .touch-light,
+:root[data-motion="reduce"] .touch-light {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .touch-light {
+    display: none;
+  }
+}
+
+/* Desktop: wallet-style hero cards lean gently towards the pointer (--nx/--ny are -0.5…0.5). */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :root:not([data-perf="lite"]):not([data-motion="reduce"]) .hero {
+    transition: transform 0.8s var(--spring-smooth);
+  }
+  :root:not([data-perf="lite"]):not([data-motion="reduce"]) .hero[data-lean] {
+    transform: perspective(1200px) rotateX(calc(var(--ny, 0) * -3.2deg)) rotateY(calc(var(--nx, 0) * 3.6deg));
+  }
+}
+
+/* ───────────── Swipe rows: long-press anticipation (Swipeable.tsx) ─────────────
+   While a long press "charges", the row sinks a little, then lifts as the menu opens (.held).
+   !important beats the inline transition left by the last settle spring; it only lasts while holding. */
+.swipe-content {
+  transition: transform 0.42s var(--spring-bouncy, var(--spring));
+}
+.swipe-row[data-holding] .swipe-tray {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduce"]) .swipe-row[data-holding] .swipe-content {
+    transform: scale(0.975);
+    transition: transform 0.46s cubic-bezier(0.3, 0, 0.5, 1) !important;
+  }
+}
+
+/* ───────────── Swipe-to-dismiss cards (src/lib/ui/swipeDismiss.ts) ───────────── */
+/* Without pan-y the browser claims the horizontal drag and cancels the pointer (Android Chrome). */
+[data-swipe-dismiss] {
+  touch-action: pan-y;
+}
+.info-card[data-swiping] {
+  box-shadow:
+    var(--card-shadow),
+    0 14px 34px rgba(0, 0, 0, 0.16);
+  cursor: grabbing;
+}
+.info-card[data-swiping] .ic-hit {
+  background: none;
+}
+:root[data-perf="lite"] .info-card[data-swiping] {
+  box-shadow: var(--card-shadow);
+}
+
+/* ───────────── Entrances: welcome screen, empty states, hero amounts ───────────── */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-perf="lite"]):not([data-motion="reduce"]) .welcome-hero .app-icon {
+    animation: icon-pop 0.7s var(--spring-bouncy) 0.18s backwards;
+  }
+  :root:not([data-perf="lite"]):not([data-motion="reduce"]) .welcome-hero :is(.wordmark, .wordmark ~ p) {
+    animation: rise-in 0.6s var(--spring-snappy) 0.26s backwards;
+  }
+  :root:not([data-perf="lite"]):not([data-motion="reduce"]) .welcome-hero .wordmark ~ p {
+    animation-delay: 0.32s;
+  }
+  :root:not([data-perf="lite"]):not([data-motion="reduce"]) .welcome-home .perk {
+    animation: rise-in 0.6s var(--spring-snappy) backwards;
+  }
+  :root:not([data-perf="lite"]):not([data-motion="reduce"]) .welcome-home .perk:nth-child(1) {
+    animation-delay: 0.38s;
+  }
+  :root:not([data-perf="lite"]):not([data-motion="reduce"]) .welcome-home .perk:nth-child(2) {
+    animation-delay: 0.44s;
+  }
+  :root:not([data-perf="lite"]):not([data-motion="reduce"]) .welcome-home .perk:nth-child(n + 3) {
+    animation-delay: 0.5s;
+  }
+
+  :root:not([data-perf="lite"]):not([data-motion="reduce"]) .empty .em-ic {
+    animation: icon-pop 0.62s var(--spring-bouncy) 0.06s backwards;
+  }
+  :root:not([data-perf="lite"]):not([data-motion="reduce"]) .empty > :not(.em-ic) {
+    animation: rise-in 0.5s var(--spring-snappy) 0.14s backwards;
+  }
+
+  :root:not([data-perf="lite"]):not([data-motion="reduce"]) .hero .amount {
+    animation: amount-in 0.56s var(--spring-snappy) 0.05s backwards;
+  }
+  /* Transforms don't apply to inline boxes; the amount is a <span> on the owner home hero. */
+  :root:not([data-perf="lite"]):not([data-motion="reduce"]) .hero span.amount {
+    display: inline-block;
+  }
+}
+@keyframes icon-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6) rotate(-8deg);
+  }
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+}
+@keyframes amount-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.97);
+    filter: blur(3px);
   }
 }

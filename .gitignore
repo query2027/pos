@@ -14,13 +14,4 @@ coverage/
 .idea/
 .vscode/
 release/
-
-# Android local build and signing files
-android/.gradle/
-android/.kotlin/
-android/**/build/
-android/local.properties
-*.jks
-*.keystore
-*.p12
-*.pfx
+CLAUDE.local.md
