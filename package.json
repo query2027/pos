@@ -24,7 +24,7 @@
     "format:check": "prettier --check .",
     "db:generate": "drizzle-kit generate --config drizzle/drizzle.config.ts",
     "db:migrate": "drizzle-kit migrate --config drizzle/drizzle.config.ts",
-    "deploy": "vite build && wrangler pages deploy",
+    "deploy": "vite build && wrangler pages deploy --project-name pos-live",
     "deploy:cron": "wrangler deploy -c cron/wrangler.jsonc",
     "cf:typegen": "wrangler types"
   },

@@ -27,8 +27,8 @@ One-time setup:
 
 1. In GitHub, **Settings, Secrets and variables, Actions**:
    - Secrets: `CLOUDFLARE_API_TOKEN` (Pages and Workers edit), `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL_UNPOOLED` (Supabase direct or session-pooler URL, port 5432).
-   - Variable: `APP_URL` (the public address, e.g. `https://pos.pages.dev` or your custom domain).
-2. The first run creates the Pages project `pos`. Then in Cloudflare, **Workers & Pages, pos, Settings, Variables and Secrets**, add (see `.env.example` for the full list):
+   - Variable: `APP_URL` (the public address, e.g. `https://pos-live.pages.dev` or your custom domain).
+2. The first run creates the Pages project `pos-live`. Then in Cloudflare, **Workers & Pages, pos-live, Settings, Variables and Secrets**, add (see `.env.example` for the full list):
    - Required: `DATABASE_URL` (Supabase pooled URL), `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SIGNING_SECRET`, `CRON_SECRET`, `APP_URL`.
    - Optional: `VAPID_*` (push), `CF_AI_GATEWAY` / `AI_*` (receipt and meter scanning), `VITE_CONTACT_EMAIL`.
    - Optional: a Hyperdrive binding named `HYPERDRIVE` for faster database connections.

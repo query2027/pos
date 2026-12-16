@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "pos",
+  "name": "pos-live",
   "pages_build_output_dir": "./dist",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
